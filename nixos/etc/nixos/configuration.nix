@@ -136,6 +136,14 @@
 
   hardware.bluetooth.enable = true;
 
+  programs.git = {
+    enable = true;
+    config.user = {
+      email = "me@kramerhampton.dev";
+      name = "Kramer Hampton";
+    };
+  };
+
   services.pipewire = {
     enable = true;
     alsa.enable = true;
