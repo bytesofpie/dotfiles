@@ -1,6 +1,6 @@
 # Edit this configuration file to define what should be installed on
-# your system.  Help is available in the configuration.nix(5) man page
-# and in the NixOS manual (accessible by running ‘nixos-help’).
+# your system. Help is available in the configuration.nix(5) man page, on
+# https://search.nixos.org/options and in the NixOS manual (`nixos-help`).
 
 { config, pkgs, ... }:
 
@@ -10,17 +10,12 @@
       ./hardware-configuration.nix
     ];
 
-  # Bootloader.
+  # Use the systemd-boot EFI boot loader.
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
 
-  boot.initrd.kernelModules = [ "vmwgfx" ];
-  boot.kernelModules = [ "vmwgfx" ];
-  boot.extraModprobeConfig = ''
-    # VMware's virtual HDA controller can lose MSI interrupts and lock up
-    # while ALSA resets a stream, stalling graphics and audio together.
-    options snd_hda_intel enable_msi=0 bdl_pos_adj=64
-  '';
+  # Use latest kernel.
+  boot.kernelPackages = pkgs.linuxPackages_latest;
 
   networking.hostName = "meru"; # Define your hostname.
   # networking.wireless.enable = true;  # Enables wireless support via wpa_supplicant.
@@ -72,6 +67,13 @@
   # Allow unfree packages
   nixpkgs.config.allowUnfree = true;
 
+  # List packages installed in system profile.
+  # You can use https://search.nixos.org/ to find more packages (and options).
+  # environment.systemPackages = with pkgs; [
+  #   vim # Do not forget to add an editor to edit configuration.nix! The Nano editor is also installed by default.
+  #   wget
+  # ];
+
   # Some programs need SUID wrappers, can be configured further or are
   # started in user sessions.
   # programs.mtr.enable = true;
@@ -91,98 +93,88 @@
   # Or disable the firewall altogether.
   # networking.firewall.enable = false;
 
-  # This value determines the NixOS release from which the default
-  # settings for stateful data, like file locations and database versions
-  # on your system were taken. It‘s perfectly fine and recommended to leave
-  # this value at the release version of the first install of this system.
-  # Before changing this value read the documentation for this option
-  # (e.g. man configuration.nix or on https://nixos.org/nixos/options.html).
-  system.stateVersion = "26.05"; # Did you read the comment?
+  # Copy the NixOS configuration file and link it from the resulting system
+  # (/run/current-system/configuration.nix). This is useful in case you
+  # accidentally delete configuration.nix.
+  # system.copySystemConfiguration = true;
 
-  virtualisation.vmware.guest = {
-    enable = true;
-    headless = false;
-  };
-
-  hardware.graphics = {
-    enable = true;
-
-    extraPackages = with pkgs; [
-      mesa
-    ];
-  };
+  # This option defines the first version of NixOS you have installed on this particular machine,
+  # and is used to maintain compatibility with application data (e.g. databases) created on older NixOS versions.
+  #
+  # Most users should NEVER change this value after the initial install, for any reason,
+  # even if you've upgraded your system to a new NixOS release.
+  #
+  # This value does NOT affect the Nixpkgs version your packages and OS are pulled from,
+  # so changing it will NOT upgrade your system - see https://nixos.org/manual/nixos/stable/#sec-upgrading for how
+  # to actually do that.
+  #
+  # This value being lower than the current NixOS release does NOT mean your system is
+  # out of date, out of support, or vulnerable.
+  #
+  # Do NOT change this value unless you have manually inspected all the changes it would make to your configuration,
+  # and migrated your data accordingly.
+  #
+  # For more information, see `man configuration.nix` or https://nixos.org/manual/nixos/stable/options#opt-system.stateVersion .
+  system.stateVersion = "26.11"; # Did you read the comment?
 
   programs.hyprland = {
     enable = true;
     withUWSM = true;
     xwayland.enable = true;
-
-    package = pkgs.hyprland.overrideAttrs (old: {
-      patches = (old.patches or []) ++ [
-        ./vmwgfx-hypr.patch
-      ];
-    });
-  };
-
-  xdg.portal = {
-    enable = true;
-    extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
   };
 
   services.greetd = {
     enable = true;
     settings.default_session = {
-    command = "${pkgs.tuigreet}/bin/tuigreet --time --remember --cmd 'uwsm start hyprland-uwsm.desktop'";
-    user = "greeter";
+      command = "${pkgs.tuigreet}/bin/tuigreet --time --remember --cmd 'uwsm start hyprland-uwsm.desktop'";
+      user = "greeter";
     };
   };
 
   security.polkit.enable = true;
-
   security.rtkit.enable = true;
+
+  hardware.bluetooth.enable = true;
 
   services.pipewire = {
     enable = true;
     alsa.enable = true;
     alsa.support32Bit = true;
     pulse.enable = true;
+    wireplumber.extraConfig."51-sony-headphones" = {
+      "monitor.bluez.rules" = [
+        {
+          matches = [
+            { "device.name" = "bluez_card.58_18_62_51_FA_DE"; }
+          ];
+          actions.update-props = {
+            "bluez5.auto-connect" = [ "a2dp_sink" "a2dp_source" ];
+            "bluetooth.disable-autoswitch" = true;
+          };
+        }
+      ];
+    };
   };
 
-  programs._1password.enable = true;
-
-  programs._1password-gui = {
+  programs._1password-gui =  {
     enable = true;
     polkitPolicyOwners = [ "kramer" ];
   };
 
-  programs.nix-ld.enable = true;
-  services.flatpak.enable = true;
-
-  environment.variables = {
-    XCURSOR_THEME = "Bibata-Modern-Classic";
-    XCURSOR_SIZE = "18";
-  };
-
-  environment.sessionVariables = {
-    NIXOS_OZONE_WL = "1";
-    MESA_LOADER_DRIVER_OVERRIDE = "vmwgfx";
-    SSH_AUTH_SOCK = "$HOME/.1password/agent.sock";
-  };
-
   environment.systemPackages = with pkgs; [
-    ast-grep
-    bibata-cursors
+    _1password-cli
+    brave-origin
     btop
+    bluetui
     clang
     clang-tools
     cmake
+    discord
     fd
-    firefox
     fzf
     ghostty
     git
     gnumake
-    gtk4
     hyprlauncher
     hyprpaper
     hyprpolkitagent
@@ -191,15 +183,15 @@
     kdePackages.qtimageformats
     kdePackages.qtmultimedia
     kdePackages.qtsvg
-    kitty
     lazydocker
     lazygit
     lua5_1
     luarocks
-    mako
-    mesa-demos
+    lua-language-server
+    nodejs_26
     neovim
-    pciutils
+    nix-ld
+    opencode
     pkg-config
     quickshell
     ripgrep
@@ -211,7 +203,6 @@
     waybar
     wget
     wl-clipboard
-    wofi
   ];
 
   fonts.packages = with pkgs; [
